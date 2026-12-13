@@ -1,5 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Techo Airfield Works</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style><title>Techo Airfield Works</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
@@ -95,7 +94,7 @@ input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1p
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 
-<div class="wrap">
+</head><body><div class="wrap">
 <header>
  <div><h1>Techo Airfield Works</h1><p>Runway 05/23 and site grid. Click a pin to see the work, or click the map to add one.</p></div>
  <div class="row"><span class="mute" id="today"></span></div>
@@ -127,6 +126,31 @@ input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1p
 <p class="mute">Map: drawing "Service Road for GSE", 22 Oct 2026, with extra detail drawn in when you zoom. Defect positions follow the slide "RWY Damaged/Defected Location Summary - 2026". The A–L / 1–8 grid is a reference added for this page. Pin positions along the runway are scaled from the PK value and are approximate, not survey positions.</p>
 </div>
 
+<script>/* Stand-alone storage: the page talks to /api/sync (Vercel), which talks to Google Apps Script and the sheet. */
+(function(){
+ const stores={works:{},notams:{}},subs={works:[],notams:[]};
+ const emit=c=>subs[c].forEach(f=>f(snap(c)));
+ const snap=c=>({metadata:{fromCache:false},docs:Object.entries(stores[c]).map(([id,d])=>({id,data:()=>d}))});
+ const call=async(body)=>{const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));return j};
+ let busy=0;
+ async function pull(c){
+  if(busy)return;
+  const r=await fetch('/api/sync?c='+c,{cache:'no-store'});const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));
+  const o={};(j.docs||[]).forEach(d=>o[d.id]=d.data);stores[c]=o;emit(c);
+ }
+ const db={
+  collection:c=>({onSnapshot(ok,bad){subs[c].push(ok);pull(c).catch(e=>bad&&bad(e));return()=>{}}}),
+  doc:path=>{const[c,id]=path.split('/');return{
+   async set(data){busy++;try{await call({op:'set',c,id,data});stores[c][id]=data;emit(c)}finally{busy--}},
+   async delete(){busy++;try{await call({op:'delete',c,id});delete stores[c][id];emit(c)}finally{busy--}}
+  }}
+ };
+ const poll=()=>{if(document.hidden)return;['works','notams'].forEach(c=>{if(subs[c].length)pull(c).catch(()=>{})})};
+ setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
+ window.claude={use:async n=>n==='db'?db:n==='user'?{can:async()=>true}:null};
+})();
+
+</script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -141,8 +165,7 @@ const orange=[0,40,250,510,528,1319,1500,1515,2039,2558,2771,3106],blue=[1030,12
 const base={};
 orange.forEach(pk=>base['pk'+pk]={pk,group:'orange'});
 blue.forEach(pk=>base['pk'+pk]={pk,group:'blue'});
-base.green={pk:500,pkEnd:975,group:'green',notes:'Rubber removal and repainting (green line on the slide). Start and end PK are read from the slide, so please confirm them.'};
-base.pk1263.notes=base.pk1269.notes='The slide text reads PK2+263 and PK2+269, but the arrows point at about PK1+263 and PK1+269. Placed at PK1+, please confirm.';
+base.green={pk:500,pkEnd:975,group:'green',notes:'Rubber removal and repainting.'};
 
 const today=new Date();today.setHours(0,0,0,0);
 const day=s=>s?new Date(s+'T00:00:00'):null;
@@ -201,24 +224,24 @@ let k=1,tx=0,ty=0;
 const stage=$('stage');
 function fit(x,y,w,h){const sw=stage.clientWidth,sh=stage.clientHeight;if(!sw)return;k=Math.min(sw/w,sh/h);tx=sw/2-(x+w/2)*k;ty=sh/2-(y+h/2)*k;drawMap()}
 const airfield=()=>fit(240,420,1280,420);
-const TL=$('tl'),tileEls=new Map();
+const TL=$('tl'),tileEls=new Map(),noTile=new Set();
 function tiles(){
- const sw=stage.clientWidth,sh=stage.clientHeight,lvl=k>=4.6?2:k>=2.2?1:0,sc=lvl===1?4:8,T=2048/sc;
+ const sw=stage.clientWidth,sh=stage.clientHeight,lvl=k>=9?3:k>=4.6?2:k>=2.2?1:0,sc=[0,4,8,16][lvl],T=2048/sc;
  TL.style.transform=`translate(${tx}px,${ty}px) scale(${k})`;
  const want=new Set();
  if(lvl){
   const c0=Math.max(0,Math.floor(-tx/k/T)),c1=Math.min(Math.ceil(W/T)-1,Math.floor((sw-tx)/k/T)),r0=Math.max(0,Math.floor(-ty/k/T)),r1=Math.min(Math.ceil(H/T)-1,Math.floor((sh-ty)/k/T));
   for(let c=c0;c<=c1;c++)for(let r=r0;r<=r1;r++){
-   const key=`l${lvl}_${c}_${r}`;want.add(key);
+   const key=`l${lvl}_${c}_${r}`;if(noTile.has(key))continue;want.add(key);
    if(!tileEls.has(key)){const im=document.createElement('img');im.alt='';im.draggable=false;im.src=`tiles/${key}.png`;
-    im.style.cssText=`left:${c*T}px;top:${r*T}px;width:${Math.min(T,W-c*T)}px;height:${Math.min(T,H-r*T)}px`;im.onerror=()=>{im.remove();tileEls.delete(key)};TL.appendChild(im);tileEls.set(key,im)}
+    im.style.cssText=`left:${c*T}px;top:${r*T}px;width:${Math.min(T,W-c*T)}px;height:${Math.min(T,H-r*T)}px`;im.onerror=()=>{im.remove();tileEls.delete(key);noTile.add(key)};TL.appendChild(im);tileEls.set(key,im)}
   }
  }
  for(const [key,im] of tileEls)if(!want.has(key)){im.remove();tileEls.delete(key)}
 }
 /* PK ruler along the runway, finer as you zoom in */
 function ruler(S){
- const ppm=(RX1-RX0)/4000*k,step=[1000,500,250,100,50,25,10,5].find(v=>v*ppm>=44)||5;let s='';
+ const ppm=(RX1-RX0)/4000*k,step=[5,10,25,50,100,250,500,1000].find(v=>v*ppm>=44)||1000;let s='';
  const a=S(RX0,RY);if(a.y<-20||a.y>stage.clientHeight+20)return s;
  for(let m=0;m<=4000;m+=step){
   const p=S(onPk(m).x,RY);if(p.x<-30||p.x>stage.clientWidth+30)continue;
@@ -247,7 +270,7 @@ function drawMap(){
  if(draft&&!Number.isFinite(draft.pk)){const a=S(draft.x,draft.y);s+=`<circle cx="${a.x}" cy="${a.y}" r="10" style="fill:var(--accent);stroke:var(--ink);stroke-width:2"/>`}
  $('ov').innerHTML=s;
 }
-function zoom(f,cx=stage.clientWidth/2,cy=stage.clientHeight/2){const n=Math.max(.15,Math.min(10,k*f));tx=cx-(cx-tx)*n/k;ty=cy-(cy-ty)*n/k;k=n;drawMap()}
+function zoom(f,cx=stage.clientWidth/2,cy=stage.clientHeight/2){const n=Math.max(.15,Math.min(16,k*f));tx=cx-(cx-tx)*n/k;ty=cy-(cy-ty)*n/k;k=n;drawMap()}
 stage.addEventListener('wheel',e=>{e.preventDefault();const r=stage.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 const pts=new Map();let moved=0,downPin=null,downNotam=null;
 stage.addEventListener('pointerdown',e=>{if(!pts.size){moved=0;downPin=e.target.closest('.pin')?.dataset.id??null;downNotam=e.target.closest('.area')?.dataset.notam??null}pts.set(e.pointerId,[e.clientX,e.clientY]);stage.setPointerCapture(e.pointerId)});
@@ -514,7 +537,7 @@ async function upload(file){
  if(!file||reading||!canWrite)return;
  const say=t=>{$('nbusy').textContent=t};
  if(!/^(application\/pdf|image\/(png|jpe?g))$/.test(file.type))return say('Choose a PDF, PNG or JPG file.');
- if(!ai)return say('Automatic reading is not available in this view. Use Type or paste.');
+ if(!ai)return say('Automatic reading of NOTAM files works only on the Claude version of this page. Use Type or paste here.');
  reading=true;say('Reading '+file.name+'. This can take up to a minute.');
  try{
   const lim=(await ai.limits()).images;if(!lim)throw{code:'images_unavailable'};
@@ -613,12 +636,11 @@ render();
  if(!db)return local();
  const user=await window.claude.use('user');
  canWrite=(await user?.can('data.write'))!==false;
- $('saveNote').textContent=canWrite?'Changes are saved and shared with people who can open this page':'View only';
+ $('saveNote').textContent=canWrite?'Changes are saved to the Google Sheet':'View only';
  const slow=setTimeout(()=>{$('saveNote').textContent='Saved work has not loaded yet. What you see may be out of date.'},10000),note=$('saveNote').textContent;
  db.collection('notams').onSnapshot(q=>{const o={};q.docs.forEach(d=>o[d.id]=d.data());notams=o;render()},()=>{$('ticker').textContent='Could not load saved NOTAMs. Reload to try again.'});
  db.collection('works').onSnapshot(q=>{if(!q.metadata.fromCache){clearTimeout(slow);$('saveNote').textContent=note}const o={};q.docs.forEach(d=>o[d.id]=d.data());saved=o;render()},()=>{clearTimeout(slow);$('saveNote').textContent='Could not load saved work. Reload to try again.'});
  render();
 })();
 </script>
-
 </body></html>
