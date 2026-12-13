@@ -1,4 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style><title>Techo Airfield Works</title>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Techo Airfield Works</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
@@ -6,8 +7,8 @@
 :root{--bg:#eef1f4;--panel:#fff;--ink:#14202e;--mute:#5b6a7c;--line:#d3dae2;--accent:#f5b800;--accent-ink:#14202e;
 --prog:#e8590c;--soon:#1473e6;--none:#7c8794;--done:#138a52;--hold:#c92a4b;--map-bg:#fff;--map-filter:none;
 --disp:"Barlow Semi Condensed","Arial Narrow",sans-serif;--body:Barlow,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
-@media (prefers-color-scheme:light){:root:not([data-theme="light"]){--bg:#0b121b;--panel:#141e2a;--ink:#e8eef5;--mute:#96a6b9;--line:#27364a;--prog:#ff7a30;--soon:#4aa3ff;--none:#8b98a8;--done:#35c27e;--hold:#ff5c7c;--map-bg:#0f1722;--map-filter:invert(.9) hue-rotate(180deg);color-scheme:dark}}
-:root[data-theme="light"]{--bg:#0b121b;--panel:#141e2a;--ink:#e8eef5;--mute:#96a6b9;--line:#27364a;--prog:#ff7a30;--soon:#4aa3ff;--none:#8b98a8;--done:#35c27e;--hold:#ff5c7c;--map-bg:#0f1722;--map-filter:invert(.9) hue-rotate(180deg);color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b121b;--panel:#141e2a;--ink:#e8eef5;--mute:#96a6b9;--line:#27364a;--prog:#ff7a30;--soon:#4aa3ff;--none:#8b98a8;--done:#35c27e;--hold:#ff5c7c;--map-bg:#0f1722;--map-filter:invert(.9) hue-rotate(180deg);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b121b;--panel:#141e2a;--ink:#e8eef5;--mute:#96a6b9;--line:#27364a;--prog:#ff7a30;--soon:#4aa3ff;--none:#8b98a8;--done:#35c27e;--hold:#ff5c7c;--map-bg:#0f1722;--map-filter:invert(.9) hue-rotate(180deg);color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
 .wrap{max-width:1500px;margin:0 auto;padding-block:18px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
@@ -94,7 +95,7 @@ input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1p
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 
-</head><body><div class="wrap">
+<div class="wrap">
 <header>
  <div><h1>Techo Airfield Works</h1><p>Runway 05/23 and site grid. Click a pin to see the work, or click the map to add one.</p></div>
  <div class="row"><span class="mute" id="today"></span></div>
@@ -126,31 +127,6 @@ input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1p
 <p class="mute">Map: drawing "Service Road for GSE", 22 Oct 2026, with extra detail drawn in when you zoom. Defect positions follow the slide "RWY Damaged/Defected Location Summary - 2026". The A–L / 1–8 grid is a reference added for this page. Pin positions along the runway are scaled from the PK value and are approximate, not survey positions.</p>
 </div>
 
-<script>/* Stand-alone storage: the page talks to /api/sync (Vercel), which talks to Google Apps Script and the sheet. */
-(function(){
- const stores={works:{},notams:{}},subs={works:[],notams:[]};
- const emit=c=>subs[c].forEach(f=>f(snap(c)));
- const snap=c=>({metadata:{fromCache:false},docs:Object.entries(stores[c]).map(([id,d])=>({id,data:()=>d}))});
- const call=async(body)=>{const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));return j};
- let busy=0;
- async function pull(c){
-  if(busy)return;
-  const r=await fetch('/api/sync?c='+c,{cache:'no-store'});const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));
-  const o={};(j.docs||[]).forEach(d=>o[d.id]=d.data);stores[c]=o;emit(c);
- }
- const db={
-  collection:c=>({onSnapshot(ok,bad){subs[c].push(ok);pull(c).catch(e=>bad&&bad(e));return()=>{}}}),
-  doc:path=>{const[c,id]=path.split('/');return{
-   async set(data){busy++;try{await call({op:'set',c,id,data});stores[c][id]=data;emit(c)}finally{busy--}},
-   async delete(){busy++;try{await call({op:'delete',c,id});delete stores[c][id];emit(c)}finally{busy--}}
-  }}
- };
- const poll=()=>{if(document.hidden)return;['works','notams'].forEach(c=>{if(subs[c].length)pull(c).catch(()=>{})})};
- setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
- window.claude={use:async n=>n==='db'?db:n==='user'?{can:async()=>true}:null};
-})();
-
-</script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -537,7 +513,7 @@ async function upload(file){
  if(!file||reading||!canWrite)return;
  const say=t=>{$('nbusy').textContent=t};
  if(!/^(application\/pdf|image\/(png|jpe?g))$/.test(file.type))return say('Choose a PDF, PNG or JPG file.');
- if(!ai)return say('Automatic reading of NOTAM files works only on the Claude version of this page. Use Type or paste here.');
+ if(!ai)return say('Automatic reading is not available in this view. Use Type or paste.');
  reading=true;say('Reading '+file.name+'. This can take up to a minute.');
  try{
   const lim=(await ai.limits()).images;if(!lim)throw{code:'images_unavailable'};
@@ -636,11 +612,12 @@ render();
  if(!db)return local();
  const user=await window.claude.use('user');
  canWrite=(await user?.can('data.write'))!==false;
- $('saveNote').textContent=canWrite?'Changes are saved to the Google Sheet':'View only';
+ $('saveNote').textContent=canWrite?'Changes are saved and shared with people who can open this page':'View only';
  const slow=setTimeout(()=>{$('saveNote').textContent='Saved work has not loaded yet. What you see may be out of date.'},10000),note=$('saveNote').textContent;
  db.collection('notams').onSnapshot(q=>{const o={};q.docs.forEach(d=>o[d.id]=d.data());notams=o;render()},()=>{$('ticker').textContent='Could not load saved NOTAMs. Reload to try again.'});
  db.collection('works').onSnapshot(q=>{if(!q.metadata.fromCache){clearTimeout(slow);$('saveNote').textContent=note}const o={};q.docs.forEach(d=>o[d.id]=d.data());saved=o;render()},()=>{clearTimeout(slow);$('saveNote').textContent='Could not load saved work. Reload to try again.'});
  render();
 })();
 </script>
+
 </body></html>
